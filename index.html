@@ -58,6 +58,7 @@ body[data-tab=watch] .pick+.card .ep{font-size:40px}
 body[data-tab=watch] .pick+.card .name{font-size:20px}
 body[data-tab=watch] .pick+.card .btn{padding:8px 24px}
 body[data-tab=watch] .pick+.card+.card{border-top:0}
+.pbtn{flex:none;display:block;border-radius:var(--r);transition:opacity .15s var(--ease)}.pbtn:hover{opacity:.85}
 .card .btn+.sub{white-space:normal;line-height:1.3}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:16px 12px}
 .grid button{text-align:left;display:block;width:100%;padding:0}
@@ -220,7 +221,7 @@ function openPick(draw){
   const note = lm ? `<div class="note"><span>« ${esc(lm.name)} » ajouté à ta liste</span><button data-pkundo>Annuler</button></div>` : "";
   let body;
   if (pk.loading || (draw && !v && !pk.err)) body = `<div class="pkload" aria-busy="true"></div><p class="sub" style="text-align:center;margin-top:10px">Je cherche un film…</p>`;
-  else if (v) body = `<div style="display:flex;gap:16px;align-items:flex-start">${poster(v.poster,"pkp")}<div style="min-width:0;flex:1"><div class="name" style="white-space:normal;font-size:22px">${esc(v.name)}</div><div class="sub" style="white-space:normal;margin-top:2px">${esc(v.sub)}</div><p class="pov">${esc(v.ov)||"Pas de résumé disponible."}</p></div></div>
+  else if (v) body = `<div style="display:flex;gap:16px;align-items:flex-start"><button class="pbtn" ${v.inList?`data-openm="${v.id}"`:`data-prev="movie:${v.id}"`} aria-label="Ouvrir la fiche">${poster(v.poster,"pkp")}</button><div style="min-width:0;flex:1"><div class="name" style="white-space:normal;font-size:22px">${esc(v.name)}</div><div class="sub" style="white-space:normal;margin-top:2px">${esc(v.sub)}</div><p class="pov">${esc(v.ov)||"Pas de résumé disponible."}</p></div></div>
     <div class="rowbtn" style="margin-top:16px"><button class="btn" data-pkagain>Un autre film</button>${v.inList?`<button class="btn alt" data-openm="${v.id}">Voir la fiche</button>`:`<button class="btn alt" data-prev="movie:${v.id}">Voir la fiche</button><button class="btn alt" data-pkadd="${v.id}">Ajouter à ma liste</button>`}</div>`;
   else body = `<p class="empty" style="padding:22px 4px">${pk.err?"Impossible de charger les films ("+esc(pk.err)+").":"Aucun film à proposer pour l’instant."}</p><button class="btn" data-pkagain style="display:block;margin:0 auto">Réessayer</button>`;
   $("#dlg").innerHTML = `<div class="dh"><div style="flex:1;min-width:0"><div class="name" style="white-space:normal;font-size:22px">Quoi regarder ?</div><div class="sub" style="white-space:normal">Un film tiré au hasard</div></div><button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="dc" style="padding-top:14px">${note}${body}</div>`;
@@ -280,7 +281,7 @@ function render(){
   document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false"));
   document.body.dataset.tab = tab;
   const A = $("#app"), shows = Object.values(S.shows), movies = Object.values(S.movies), t = today();
-  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 23</p>`;
+  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 24</p>`;
   const stl = m => [m.release?m.release.slice(0,4):"", ...(m.genres||[]).slice(0,2), m.runtime?Math.floor(m.runtime/60)+" h "+String(m.runtime%60).padStart(2,"0"):""].filter(Boolean).join(" · ");
   const kinds = `<div class="chips">${[["tv","Séries"],["movie","Films"],["anime","Animés"]].map(([v,l])=>`<button class="chip" data-kind="${v}" aria-pressed="${kind===v}">${l}</button>`).join("")}</div>`;
   const kindsS = kinds.replace("</div>", `<button class="chip" data-kind="actor" aria-pressed="${kind==="actor"}">Acteurs</button></div>`);
@@ -290,15 +291,15 @@ function render(){
     const mv = movies.filter(m=>m.status==="later"&&(!m.release||m.release<=t)).sort((a,b)=>(b.added||0)-(a.added||0)), mst = movies.filter(m=>m.status==="started").sort((a,b)=>(b.last||0)-(a.last||0));
     let h = list.map(({s,n})=>{
       const left = aired(s).filter(e=>!s.watched[k(e)]).length;
-      return `<div class="card">${poster(s.poster)}<div class="bd">
+      return `<div class="card"><button class="pbtn" data-open="${s.id}" aria-label="Ouvrir la fiche">${poster(s.poster)}</button><div class="bd">
         <button class="name" data-open="${s.id}">${esc(s.name)}</button>
         <div class="ep">${code(n)}</div><div class="sub">${esc(n.n)}</div>
         <div class="bar"><i style="width:${Math.round(seen(s)/Math.max(s.eps.length,1)*100)}%"></i></div>
         <div style="display:flex;gap:10px;align-items:center;margin-top:4px"><button class="btn" data-seen="${s.id}">Vu</button><span class="sub">${left>1?left+" épisodes à rattraper · "+hm(aired(s).filter(e=>!s.watched[k(e)]).reduce((a,e)=>a+(e.r||40),0)):"à jour après celui-ci"}</span></div></div></div>`;
     }).join("");
-    const mcard = m => `<div class="card">${poster(m.poster)}<div class="bd"><button class="name" data-openm="${m.id}">${esc(m.name)}</button><div class="sub">${esc(stl(m))}</div><div style="margin-top:4px"><button class="btn" data-mseen="${m.id}">Vu</button></div></div></div>`;
+    const mcard = m => `<div class="card"><button class="pbtn" data-openm="${m.id}" aria-label="Ouvrir la fiche">${poster(m.poster)}</button><div class="bd"><button class="name" data-openm="${m.id}">${esc(m.name)}</button><div class="sub">${esc(stl(m))}</div><div style="margin-top:4px"><button class="btn" data-mseen="${m.id}">Vu</button></div></div></div>`;
     if (mst.length) h += `<h2>Films commencés</h2>` + mst.map(mcard).join("");
-    if (mv.length) h += `<h2>Films à voir</h2>` + mv.map(m=>`<div class="card">${poster(m.poster)}<div class="bd"><button class="name" data-openm="${m.id}">${esc(m.name)}</button><div class="sub">${esc(stl(m))}</div><div style="margin-top:4px"><button class="btn" data-mseen="${m.id}">Vu</button></div></div></div>`).join("");
+    if (mv.length) h += `<h2>Films à voir</h2>` + mv.map(m=>`<div class="card"><button class="pbtn" data-openm="${m.id}" aria-label="Ouvrir la fiche">${poster(m.poster)}</button><div class="bd"><button class="name" data-openm="${m.id}">${esc(m.name)}</button><div class="sub">${esc(stl(m))}</div><div style="margin-top:4px"><button class="btn" data-mseen="${m.id}">Vu</button></div></div></div>`).join("");
     A.innerHTML = PICK + (h || `<div class="empty"><p>${shows.length||movies.length?"Tout est à jour. Rien à regarder pour l’instant.":"Ta liste est vide. Ajoute une série ou un film pour commencer."}</p><button class="btn" data-tab="search" style="display:block;margin:16px auto 0">${shows.length||movies.length?"Trouver une nouvelle série":"Chercher une série ou un film"}</button></div>`) + foot;
   }
   if (tab==="cal"){
@@ -681,7 +682,7 @@ async function openActor(id){
       <div class="atab" data-c="act" ${first==="act"?"":"hidden"}>${rows(act,c=>c.character)}</div><div class="atab" data-c="prod" ${first==="prod"?"":"hidden"}>${rows(prod,c=>c.job)}</div></div>`;
   } catch(e){ $("#dlg").innerHTML = `<div class="dc" style="padding:24px"><p>${esc(e.message||"Erreur")}</p><button class="btn alt sm" data-close>Fermer</button></div>`; }
 }
-function navPush(){ if($("#dlg").open && openKind==="prev" && lastPrev) navStack.push(["prev",lastPrev]); else if($("#dlg").open && openKind==="actor" && curActor) navStack.push(["actor",curActor]); else navStack=[]; }
+function navPush(){ if($("#dlg").open && openKind==="prev" && lastPrev) navStack.push(["prev",lastPrev]); else if($("#dlg").open && openKind==="actor" && curActor) navStack.push(["actor",curActor]); else if($("#dlg").open && (openKind==="movie"||openKind==="tv") && openId) navStack.push([openKind,String(openId)]); else navStack=[]; }
 function markIn(t,id){ document.querySelectorAll(`#dlg [data-act="${t}:${id}"]`).forEach(e=>e.innerHTML=`<span class="sub">Dans ta liste</span>`); }
 async function loadPL(){
   if(PL.length) return;
@@ -759,6 +760,17 @@ function removeItem(c,id){
   delete col[id]; S.del[key]=Date.now(); save(); render();
   toast("Retiré de ta liste", ()=>{ obj.mod=Date.now()+1; col[id]=obj; delete S.del[key]; save(); render(); });
 }
+const castCache = {};
+async function fillCast(t,id){
+  const key = t+id, el = $("#cast"); if(!el) return;
+  try {
+    let c = castCache[key];
+    if(!c){ const d = await api(`/${t}/${id}/credits`); c = (d.cast||[]).slice(0,15).map(x=>({id:x.id,name:x.name,ch:x.character||"",p:x.profile_path})); castCache[key]=c; }
+    const e = $("#cast"); if(!e || e.dataset.k!==key) return;
+    e.innerHTML = c.length ? c.map(x=>`<button class="row" data-actor="${x.id}">${x.p?`<img src="https://image.tmdb.org/t/p/w92${esc(x.p)}" alt="" loading="lazy">`:`<div class="ph"></div>`}<div><div class="name">${esc(x.name)}</div><div class="sub">${esc(x.ch)}</div></div></button>`).join("") : `<p class="sub">Distribution non disponible.</p>`;
+  } catch { const e=$("#cast"); if(e && e.dataset.k===key) e.innerHTML=`<p class="sub">Distribution indisponible pour l’instant.</p>`; }
+}
+function castBox(t,id){ return `<h2>Distribution</h2><div id="cast" data-k="${t}${id}"><p class="sub">Chargement…</p></div>`; }
 function openMovie(id){
   const m = S.movies[id]; if(!m) return; openId = id; openKind = "movie";
   if(m.dir===undefined){ m.dir=""; api(`/movie/${id}/credits`).then(d=>{ m.dir=(d.crew||[]).filter(c=>c.job==="Director").slice(0,3).map(c=>c.name).join(", "); save(); if($("#dlg").open&&openKind==="movie"&&openId==id) openMovie(id); }).catch(()=>{}); }
@@ -768,8 +780,8 @@ function openMovie(id){
     <div class="sub">${esc([dt,m.runtime?Math.floor(m.runtime/60)+" h "+String(m.runtime%60).padStart(2,"0"):""].filter(Boolean).join(" · "))}</div>
     <div class="sub">${esc((m.genres||[]).join(", "))}</div>${m.dir?`<div class="sub">Réalisé par ${esc(m.dir)}</div>`:""}${!done&&m.release&&m.release>today()?`<div class="sub" style="margin-top:8px">Pas encore sorti</div>`:`<select id="mstsel" aria-label="Statut" style="margin-top:10px;padding:8px 10px">${[["later","À voir"],["started","Commencé"],["done","Vu"]].map(([v,l])=>`<option value="${v}" ${m.status===v?"selected":""}>${l}</option>`).join("")}</select>`}</div>
     <button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="dc">${rateHtml(m)}<p style="margin-top:12px">${esc(m.ov)||"Pas de résumé disponible."}</p><div id="prov"></div><div style="margin-top:18px"><button class="btn alt sm" style="color:var(--er)" data-remove>Retirer de ma liste</button></div></div>`;
-  fillProv("movie",id,m.name);
+    <div class="dc">${rateHtml(m)}<p style="margin-top:12px">${esc(m.ov)||"Pas de résumé disponible."}</p><div id="prov"></div>${castBox("movie",id)}<div style="margin-top:24px"><button class="btn alt sm" style="color:var(--er)" data-remove>Retirer de ma liste</button></div></div>`;
+  fillProv("movie",id,m.name); fillCast("movie",id);
   if(!$("#dlg").open) $("#dlg").showModal();
 }
 function openShow(id){
@@ -786,8 +798,8 @@ function openShow(id){
       return `<details><summary><span>Saison ${n}${sname(s,n)}</span><span class="sub">${v}/${es.length}</span></summary>
         <div class="e"><button class="btn alt sm" data-all="${n}">${v===es.length?"Tout décocher":"Tout cocher"}</button></div>
         ${es.map(e=>`<label class="e ${e.a>t||!e.a?"fut":""}"><input type="checkbox" data-ep="${k(e)}" ${s.watched[k(e)]?"checked":""}><span>${e.e}. ${esc(e.n)}</span><span class="d">${e.a?new Date(e.a+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"}):"date inconnue"}</span></label>`).join("")}</details>`;}).join("")}
-      <div style="display:flex;gap:10px;margin-top:18px"><button class="btn alt sm" data-refresh>Actualiser</button><button class="btn alt sm" style="color:var(--er)" data-remove>Retirer de ma liste</button></div></div>`;
-  fillProv("tv",id,s.name);
+      ${castBox("tv",id)}<div style="display:flex;gap:12px;margin-top:24px"><button class="btn alt sm" data-refresh>Actualiser</button><button class="btn alt sm" style="color:var(--er)" data-remove>Retirer de ma liste</button></div></div>`;
+  fillProv("tv",id,s.name); fillCast("tv",id);
   if(!$("#dlg").open) $("#dlg").showModal();
 }
 function reopen(){ const d=$("#dlg"), y=d.scrollTop, open=[...d.querySelectorAll("details")].map(x=>x.open); openShow(openId); d.querySelectorAll("details").forEach((x,i)=>x.open=open[i]); d.scrollTop=y; }
@@ -801,7 +813,7 @@ document.addEventListener("click", async e=>{
   if (d.kind){ kind=d.kind; filter="all"; results=null; sg=""; gf=""; return render(); }
   if (d.more!==undefined) return loadRes(true);
   if (d.openm) return openMovie(+d.openm);
-  if (d.back!==undefined){ const [bt,bid]=navStack.pop()||[]; if(bt==='prev'){ const [pt,pid]=bid.split(':'); return openPrev(pt,pid); } if(bt==='actor') return openActor(bid); return; }
+  if (d.back!==undefined){ const [bt,bid]=navStack.pop()||[]; if(bt==='prev'){ const [pt,pid]=bid.split(':'); return openPrev(pt,pid); } if(bt==='actor') return openActor(bid); if(bt==='movie') return openMovie(bid); if(bt==='tv') return openShow(bid); return; }
   if (d.actor){ navPush(); return openActor(d.actor); }
   if (d.views){ const o=openKind==="movie"?S.movies[openId]:S.shows[openId]; o.views=Math.max(0,vw(o)+(+d.views)); o.mod=Date.now(); save(); if(openKind==="movie") openMovie(openId); else reopen(); return render(); }
   if (d.recr!==undefined){ toast("Nouvelles recommandations…"); return loadRec(true); }
