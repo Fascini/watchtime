@@ -48,7 +48,7 @@ nav button[aria-current=page] b{background:var(--sf2);box-shadow:inset 0 0 0 1px
 .btn:active{transform:scale(.98)}
 .btn.alt{background:transparent;color:var(--tx);border:1px solid var(--bd)}
 .btn.alt:hover{background:var(--sf2);border-color:#52525b}
-.btn.sm{padding:4px 16px;font-size:14px}
+.btn.sm{padding:4px 16px;font-size:14px;white-space:nowrap}
 /* à voir : l'épisode du moment, une carte en forme de billet */
 body[data-tab=watch] .pick+.card{position:relative;margin:8px 0;padding:20px 24px;border:1px solid var(--ln);border-radius:var(--rc);background:var(--sf);gap:20px;overflow:hidden}
 body[data-tab=watch] .pick+.card::before,body[data-tab=watch] .pick+.card::after{content:"";position:absolute;left:-8px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--bg);border:1px solid var(--ln)}
@@ -281,7 +281,7 @@ function render(){
   document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false"));
   document.body.dataset.tab = tab;
   const A = $("#app"), shows = Object.values(S.shows), movies = Object.values(S.movies), t = today();
-  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 24</p>`;
+  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 25</p>`;
   const stl = m => [m.release?m.release.slice(0,4):"", ...(m.genres||[]).slice(0,2), m.runtime?Math.floor(m.runtime/60)+" h "+String(m.runtime%60).padStart(2,"0"):""].filter(Boolean).join(" · ");
   const kinds = `<div class="chips">${[["tv","Séries"],["movie","Films"],["anime","Animés"]].map(([v,l])=>`<button class="chip" data-kind="${v}" aria-pressed="${kind===v}">${l}</button>`).join("")}</div>`;
   const kindsS = kinds.replace("</div>", `<button class="chip" data-kind="actor" aria-pressed="${kind==="actor"}">Acteurs</button></div>`);
@@ -416,7 +416,7 @@ async function openPrev(t,id){
       : `<div style="display:flex;gap:8px"><button class="btn sm" data-add="${id}" data-st="watching">Suivre</button></div>`;
     $("#dlg").innerHTML = `<div class="dh">${poster(d.poster_path)}<div style="flex:1;min-width:0">${navStack.length?`<button class="btn alt sm" style="margin-bottom:8px" data-back>← Retour</button>`:""}<div class="name" style="white-space:normal;font-size:20px">${esc(mv?d.title:d.name)}</div>
       <div class="sub" style="white-space:normal">${esc([dt?fmtShort(dt):"",rt,(d.genres||[]).map(g=>g.name).join(", ")].filter(Boolean).join(" · "))}</div>${dirs?`<div class="sub" style="white-space:normal">${mv?"Réalisé par ":"Créé par "}${esc(dirs)}</div>`:""}<div style="margin-top:10px">${acts}</div></div>
-      <button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div style="display:flex;flex-direction:column;gap:8px;flex:none"><button class="ic" data-share="${t}:${id}" aria-label="Partager"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg></button><button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
       <div class="dc"><p style="margin-top:12px">${esc(d.overview)||"Pas de résumé disponible."}</p><div id="prov"></div><h2>Distribution</h2>
       ${cast.length ? cast.map(c=>`<button class="row" data-actor="${c.id}">${c.profile_path?`<img src="https://image.tmdb.org/t/p/w92${esc(c.profile_path)}" alt="" loading="lazy">`:`<div class="ph"></div>`}<div><div class="name">${esc(c.name)}</div><div class="sub">${esc(c.character)}</div></div></button>`).join("") : `<p class="sub">Distribution non disponible.</p>`}</div>`;
     fillProv(t,id,mv?d.title:d.name);
@@ -630,6 +630,14 @@ async function unfriend(id){
 async function shareText(title,text,url){
   try { if(navigator.share) await navigator.share(url?{title,text,url}:{title,text}); else { await navigator.clipboard.writeText(url||text); toast(url?"Lien copié":"Liste copiée"); } } catch {}
 }
+function shareWork(key){
+  const [t,id]=key.split(":"), n=(document.querySelector("#dlg .dh .name")||{}).textContent||"";
+  shareText(n||"WatchTime", (n?n+" · ":"")+"à voir sur WatchTime", location.origin+location.pathname+"#o="+t+":"+id);
+}
+function openShared(){
+  const m = location.hash.match(/^#o=(movie|tv):(\d+)$/); if(!m) return false;
+  history.replaceState(null,"",location.pathname+location.search); openPrev(m[1],m[2]); return true;
+}
 function shareMe(){ shareText("WatchTime","Retrouve-moi sur WatchTime", location.origin+location.pathname+"#u="+encodeURIComponent(soc.me.pseudo)); }
 function shareList(){
   const all = catItems(kind).filter(i=>(filter==="all"||i.x.status===filter)&&(!gf||(i.x.genres||[]).includes(gf))).sort((a,b)=>a.x.name.localeCompare(b.x.name));
@@ -779,7 +787,7 @@ function openMovie(id){
   $("#dlg").innerHTML = `<div class="dh">${poster(m.poster)}<div style="flex:1;min-width:0"><div class="name" style="white-space:normal;font-size:20px">${esc(m.name)}</div>
     <div class="sub">${esc([dt,m.runtime?Math.floor(m.runtime/60)+" h "+String(m.runtime%60).padStart(2,"0"):""].filter(Boolean).join(" · "))}</div>
     <div class="sub">${esc((m.genres||[]).join(", "))}</div>${m.dir?`<div class="sub">Réalisé par ${esc(m.dir)}</div>`:""}${!done&&m.release&&m.release>today()?`<div class="sub" style="margin-top:8px">Pas encore sorti</div>`:`<select id="mstsel" aria-label="Statut" style="margin-top:10px;padding:8px 10px">${[["later","À voir"],["started","Commencé"],["done","Vu"]].map(([v,l])=>`<option value="${v}" ${m.status===v?"selected":""}>${l}</option>`).join("")}</select>`}</div>
-    <button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div style="display:flex;flex-direction:column;gap:8px;flex:none"><button class="ic" data-share="movie:${id}" aria-label="Partager"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg></button><button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
     <div class="dc">${rateHtml(m)}<p style="margin-top:12px">${esc(m.ov)||"Pas de résumé disponible."}</p><div id="prov"></div>${castBox("movie",id)}<div style="margin-top:24px"><button class="btn alt sm" style="color:var(--er)" data-remove>Retirer de ma liste</button></div></div>`;
   fillProv("movie",id,m.name); fillCast("movie",id);
   if(!$("#dlg").open) $("#dlg").showModal();
@@ -792,7 +800,7 @@ function openShow(id){
   $("#dlg").innerHTML = `<div class="dh">${poster(s.poster)}<div style="flex:1;min-width:0"><div class="name" style="white-space:normal;font-size:20px">${esc(s.name)}</div>
     <div class="sub">${seen(s)} / ${s.eps.length} épisodes vus</div><div class="sub">${esc((s.genres||[]).join(", "))}</div>${s.first?`<div class="sub">Sortie : ${fmtShort(s.first)}</div>`:""}${s.dir?`<div class="sub">Créé par ${esc(s.dir)}</div>`:""}
     <select id="stsel" aria-label="Statut" style="margin-top:8px;padding:8px 10px">${Object.entries(ST).map(([v,l])=>`<option value="${v}" ${s.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
-    <button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div style="display:flex;flex-direction:column;gap:8px;flex:none"><button class="ic" data-share="tv:${id}" aria-label="Partager"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg></button><button class="ic" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
     <div class="dc">${rateHtml(s)}${s.ov?`<p style="margin:10px 0 4px;color:var(--mu)">${esc(s.ov)}</p>`:""}<div id="prov"></div>${seasons.map(n=>{
       const es = s.eps.filter(e=>e.s===n), v = es.filter(e=>s.watched[k(e)]).length;
       return `<details><summary><span>Saison ${n}${sname(s,n)}</span><span class="sub">${v}/${es.length}</span></summary>
@@ -809,6 +817,7 @@ document.addEventListener("click", async e=>{
   const t = e.target.closest("button,label"); if(!t) return;
   const d = t.dataset;
   if (d.tab){ if(d.tab===tab && d.tab!=="search") return scrollTo({top:0,behavior:"smooth"}); tab=d.tab; try { localStorage.setItem("wt_tab",tab); } catch {} if(tab==="search") results=null; if(tab==="list"&&kind==="actor") kind="tv"; if(tab==="profile"||tab==="social") loadSocial(); return render(); }
+  if (d.share) return shareWork(d.share);
   if (d.f){ filter=d.f; return render(); }
   if (d.kind){ kind=d.kind; filter="all"; results=null; sg=""; gf=""; return render(); }
   if (d.more!==undefined) return loadRes(true);
@@ -957,6 +966,8 @@ if(window.firebase){
 $("#nav").innerHTML = [["watch",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></svg>',"À voir"],["cal",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',"Agenda"],["list",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',"Ma liste"],["search",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',"Chercher"],["cine",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="m3 7 3.5-4 3 4 3.5-4 3 4 3.5-4"/></svg>',"Cinéma"],["social",'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.3c2 .8 3.3 2.7 3.3 5.7"/></svg>',"Social"],["profile",'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',"Profil"]]
   .map(([t,i,l])=>`<button data-tab="${t}"><b>${i}</b>${l}</button>`).join("");
 render();
+openShared();
+window.addEventListener("hashchange",openShared);
 // Mise à jour discrète des séries en cours (au plus toutes les 12 h)
 (async()=>{ for(const s of Object.values(S.shows)){ if(((s.status==="watching"||s.status==="later") && Date.now()-(s.upd||0)>43200000) || s.anime===undefined) await refresh(s.id); } for(const m of Object.values(S.movies)){ if(m.anime===undefined){ try { const d=await api("/movie/"+m.id); m.genres=(d.genres||[]).map(g=>g.name); m.anime=isAnime(d); save(); } catch {} } } render(); schedFav(); })();
 </script>
