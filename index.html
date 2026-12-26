@@ -281,7 +281,7 @@ function render(){
   document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false"));
   document.body.dataset.tab = tab;
   const A = $("#app"), shows = Object.values(S.shows), movies = Object.values(S.movies), t = today();
-  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 26</p>`;
+  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 27</p>`;
   const stl = m => [m.release?m.release.slice(0,4):"", ...(m.genres||[]).slice(0,2), m.runtime?Math.floor(m.runtime/60)+" h "+String(m.runtime%60).padStart(2,"0"):""].filter(Boolean).join(" · ");
   const kinds = `<div class="chips">${[["tv","Séries"],["movie","Films"],["anime","Animés"]].map(([v,l])=>`<button class="chip" data-kind="${v}" aria-pressed="${kind===v}">${l}</button>`).join("")}</div>`;
   const kindsS = kinds.replace("</div>", `<button class="chip" data-kind="actor" aria-pressed="${kind==="actor"}">Acteurs</button></div>`);
@@ -554,10 +554,30 @@ async function pubWidget(){
   try {
     const p = await db.doc("profiles/"+uid).get(), me = p.exists ? p.data() : {};
     if(!me.widget || !me.pl || !user || user.uid!==uid) return false;
-    const films = Object.values(S.movies).filter(m=>m.status==="later"&&(!m.release||m.release<=today())).sort((a,b)=>(b.added||0)-(a.added||0)).slice(0,500)
+    const films = Object.values(S.movies).filter(m=>m.status==="later"&&m.release&&m.release<=today()).sort((a,b)=>(b.added||0)-(a.added||0)).slice(0,500)
       .map(m=>({i:m.id,n:m.name,p:m.poster||"",y:(m.release||"").slice(0,4),r:m.runtime||0,g:(m.genres||[])[0]||"",o:(m.ov||"").length>150?m.ov.slice(0,150).replace(/\s+\S*$/,"")+"…":m.ov||""}));
-    await db.doc("widgets/"+me.pl).set({json:JSON.stringify(films),upd:Date.now()}); return true;
+    const put = () => db.doc("widgets/"+me.pl).set({json:JSON.stringify(films.map(f=>{ const c=WP[f.i]; return c&&c[2]?{...f,s:c[1],u:c[2]}:f; })),upd:Date.now()});
+    await put();
+    // Les plateformes manquantes se cherchent ensuite, sans faire attendre
+    fillWP(films).then(async ch=>{ if(!ch || !user || user.uid!==uid) return; const q = await db.doc("profiles/"+uid).get(); if(q.exists && q.data().widget && q.data().pl===me.pl) await put(); }).catch(()=>{});
+    return true;
   } catch(e){ return e; }
+}
+// Plateforme de chaque film en France, gardée 3 jours : { id: [date, nom, lien] }
+let WP = (()=>{ try { return JSON.parse(localStorage.getItem("wt_prov"))||{}; } catch { return {}; } })(), wpBusy = false;
+const PNAME = {netflix:"Netflix",disney:"Disney+",amazon:"Prime Video","prime video":"Prime Video",canal:"Canal+",ocs:"Canal+","apple tv":"Apple TV",max:"Max",crunchyroll:"Crunchyroll",paramount:"Paramount+","france.tv":"France TV",arte:"Arte",tf1:"TF1+","6play":"M6+",m6:"M6+"};
+async function fillWP(films){
+  if(wpBusy) return false; wpBusy = true; let ch = false;
+  try {
+    const todo = films.filter(f=>!WP[f.i]||Date.now()-WP[f.i][0]>3*864e5).slice(0,150);
+    await Promise.all(Array.from({length:5}, async()=>{ let f; while((f=todo.shift())){ try {
+      const fr = ((await api(`/movie/${f.i}/watch/providers`)).results||{}).FR||{}, l = [...(fr.flatrate||[]),...(fr.free||[]),...(fr.ads||[])];
+      const known = p => PROV.find(([x])=>p.provider_name.toLowerCase().includes(x)), p = l.find(known)||l[0], k = p&&known(p);
+      WP[f.i] = [Date.now(), p?(k?PNAME[k[0]]:p.provider_name):"", p?provUrl(p,f.n,fr.link||"https://www.justwatch.com/fr"):""]; ch = true;
+    } catch {} } }));
+    if(ch) try { localStorage.setItem("wt_prov",JSON.stringify(WP)); } catch {}
+  } finally { wpBusy = false; }
+  return ch;
 }
 async function togWidget(){
   const on = !soc.me.widget, pl = (soc.me.pseudo||"").toLowerCase(); if(!pl) return toast("Choisis d’abord un pseudo");
