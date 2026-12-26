@@ -281,7 +281,7 @@ function render(){
   document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false"));
   document.body.dataset.tab = tab;
   const A = $("#app"), shows = Object.values(S.shows), movies = Object.values(S.movies), t = today();
-  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 25</p>`;
+  const foot = `<p class="foot">Données fournies par TMDB. Cette appli utilise l’API TMDB mais n’est ni approuvée ni certifiée par TMDB.<br>Version 26</p>`;
   const stl = m => [m.release?m.release.slice(0,4):"", ...(m.genres||[]).slice(0,2), m.runtime?Math.floor(m.runtime/60)+" h "+String(m.runtime%60).padStart(2,"0"):""].filter(Boolean).join(" · ");
   const kinds = `<div class="chips">${[["tv","Séries"],["movie","Films"],["anime","Animés"]].map(([v,l])=>`<button class="chip" data-kind="${v}" aria-pressed="${kind===v}">${l}</button>`).join("")}</div>`;
   const kindsS = kinds.replace("</div>", `<button class="chip" data-kind="actor" aria-pressed="${kind==="actor"}">Acteurs</button></div>`);
@@ -545,6 +545,29 @@ function pubList(){
   if(!window.firebase||!user) return;
   const pick = x => ({id:x.id,name:x.name,poster:x.poster,status:x.status,rate:x.rate,anime:x.anime});
   db.doc("lists/"+user.uid).set({json:JSON.stringify({shows:Object.values(S.shows).map(pick),movies:Object.values(S.movies).map(pick),stats:statsData(),top:topPub()}),ts:Date.now()}).catch(()=>{});
+  pubWidget();
+}
+// Widget d'accueil : liste publique des films à voir, sous le pseudo, seulement si la personne l'a activée
+async function pubWidget(){
+  if(!window.firebase||!user) return false;
+  const uid = user.uid;
+  try {
+    const p = await db.doc("profiles/"+uid).get(), me = p.exists ? p.data() : {};
+    if(!me.widget || !me.pl || !user || user.uid!==uid) return false;
+    const films = Object.values(S.movies).filter(m=>m.status==="later"&&(!m.release||m.release<=today())).sort((a,b)=>(b.added||0)-(a.added||0)).slice(0,500)
+      .map(m=>({i:m.id,n:m.name,p:m.poster||"",y:(m.release||"").slice(0,4),r:m.runtime||0,g:(m.genres||[])[0]||"",o:(m.ov||"").length>150?m.ov.slice(0,150).replace(/\s+\S*$/,"")+"…":m.ov||""}));
+    await db.doc("widgets/"+me.pl).set({json:JSON.stringify(films),upd:Date.now()}); return true;
+  } catch(e){ return e; }
+}
+async function togWidget(){
+  const on = !soc.me.widget, pl = (soc.me.pseudo||"").toLowerCase(); if(!pl) return toast("Choisis d’abord un pseudo");
+  if(on && !confirm("Activer le widget ? Toute personne qui connaît ton pseudo pourra lire la liste de tes films à voir (pas tes notes, tes avis ni ton e-mail).")) return;
+  try {
+    await db.doc("profiles/"+user.uid).set({widget:on,pl},{merge:true}); soc.me.widget = on;
+    if(on){ const r = await pubWidget(); if(r!==true) throw r||{code:"liste non publiée"}; toast("Widget activé avec le pseudo "+soc.me.pseudo); }
+    else { await db.doc("widgets/"+pl).delete(); toast("Widget désactivé, liste retirée"); }
+  } catch(e){ if(on){ soc.me.widget = false; db.doc("profiles/"+user.uid).set({widget:false},{merge:true}).catch(()=>{}); } toast(e.code==="permission-denied" ? "Règle Firestore du widget à publier d’abord" : "Erreur : "+(e.code||e.message)); }
+  render();
 }
 function shrink(file,w,h){
   return new Promise((ok,ko)=>{ const im=new Image(); im.onload=()=>{ const c=document.createElement("canvas"); c.width=w; c.height=h; const x=c.getContext("2d"), r=Math.max(w/im.width,h/im.height), dw=im.width*r, dh=im.height*r; x.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh); ok(c.toDataURL("image/jpeg",.82)); }; im.onerror=ko; im.src=URL.createObjectURL(file); });
@@ -554,7 +577,7 @@ function headHtml(){
   const m = soc.me||{};
   return (soc.err?`<p class="sub" style="color:var(--er);white-space:normal">${esc(soc.err)}</p>`:"")
     + `<div class="ban" ${m.banner?`data-zoom style="background-image:url('${esc(m.banner)}')"`:""}></div><div class="phead">${avHtml(m.avatar,m.pseudo,84,true)}<div style="min-width:0;padding-bottom:6px"><div class="name" style="font-size:22px">${esc(m.pseudo||"Sans pseudo")}</div></div></div>
-    <div class="rowbtn"><button class="btn alt sm" data-pseudo>${m.pseudo?"Changer le pseudo":"Choisir un pseudo"}</button><button class="btn alt sm" data-img="avatar">Photo</button><button class="btn alt sm" data-img="banner">Bannière</button>${m.pseudo?`<button class="btn alt sm" data-shareme>Partager mon profil</button>`:""}<input type="file" id="imgf" accept="image/*" hidden></div>`;
+    <div class="rowbtn"><button class="btn alt sm" data-pseudo>${m.pseudo?"Changer le pseudo":"Choisir un pseudo"}</button><button class="btn alt sm" data-img="avatar">Photo</button><button class="btn alt sm" data-img="banner">Bannière</button>${m.pseudo?`<button class="btn alt sm" data-shareme>Partager mon profil</button><button class="btn alt sm" data-widget aria-pressed="${!!m.widget}">${m.widget?"Désactiver le widget":"Activer le widget"}</button>`:""}<input type="file" id="imgf" accept="image/*" hidden></div>`;
 }
 const BC = [["min","Temps"],["eps","Épisodes"],["mv","Films"],["done","Séries finies"]];
 function boardHtml(){
@@ -593,13 +616,14 @@ async function setPseudo(){
   if(!/^[\p{L}\p{N}][\p{L}\p{N}_.-]{2,19}$/u.test(raw)) return toast("Pseudo invalide (3 à 20 caractères, sans espaces)");
   const pl = raw.toLowerCase(), old = (soc.me.pseudo||"").toLowerCase(), ref = db.doc("pseudos/"+pl);
   try {
+    if(soc.me.widget && old && old!==pl) await db.doc("widgets/"+old).delete().catch(()=>{});
     await db.runTransaction(async tx=>{
       const sn = await tx.get(ref); if(sn.exists && sn.data().uid!==user.uid) throw {code:"taken"};
       tx.set(ref,{uid:user.uid}); if(old && old!==pl) tx.delete(db.doc("pseudos/"+old));
       tx.set(db.doc("profiles/"+user.uid),{pseudo:raw,pl,ts:Date.now()},{merge:true});
     });
     soc.me.pseudo = raw; toast("Pseudo enregistré"); pubList(); render();
-  } catch(e){ toast(e.code==="taken" ? "Ce pseudo est déjà pris" : "Erreur : "+(e.code||e.message)); }
+  } catch(e){ pubWidget(); toast(e.code==="taken" ? "Ce pseudo est déjà pris" : "Erreur : "+(e.code||e.message)); }
 }
 async function sendReq(to,pn){
   try {
@@ -839,6 +863,7 @@ document.addEventListener("click", async e=>{
   if (d.pseudo!==undefined) return setPseudo();
   if (d.img){ imgT=d.img; $("#imgf").click(); return; }
   if (d.shareme!==undefined) return shareMe();
+  if (d.widget!==undefined) return togWidget();
   if (d.sharel!==undefined) return shareList();
   if (d.addf!==undefined) return addFriend();
   if (d.addid) return sendReq(d.addid,d.pn);
